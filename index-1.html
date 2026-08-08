@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Monster AR</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#000;font-family:Arial,sans-serif;color:#fff}
+#camera{position:fixed;width:100%;height:100%;object-fit:cover;z-index:1}
+#darkness{position:fixed;inset:0;background:rgba(0,0,0,.15);z-index:2;pointer-events:none}
+#monster{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);width:80px;height:160px;z-index:3;display:none;background:radial-gradient(circle at 35% 25%,white 0 5px,transparent 6px),radial-gradient(circle at 65% 25%,white 0 5px,transparent 6px),linear-gradient(90deg,#050505,#292929,#050505);border-radius:45% 45% 20% 20%;box-shadow:0 0 30px rgba(0,0,0,.9)}
+#monster:after{content:"";position:absolute;width:35px;height:15px;left:50%;bottom:30px;transform:translateX(-50%);background:#111;border-radius:50%}
+#hud{position:fixed;left:0;bottom:0;width:100%;padding:15px;z-index:10;background:rgba(0,0,0,.75)}
+#distanceText{text-align:center;font-size:25px;font-weight:bold;margin-bottom:8px}
+#barBackground{width:100%;height:22px;background:#333;border-radius:20px;overflow:hidden}
+#distanceBar{width:100%;height:100%;background:#20d060;transition:width .3s}
+#noiseText{text-align:center;margin-top:8px;font-size:15px}
+#startScreen{position:fixed;inset:0;z-index:20;background:#050505;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:25px;text-align:center}
+#startScreen h1{font-size:38px;margin-bottom:10px}
+#startScreen p{color:#bbb;max-width:350px;line-height:1.5}
+#startButton{margin-top:20px;padding:17px 35px;border:0;border-radius:12px;background:#fff;color:#000;font-size:18px;font-weight:bold}
+#warning{position:fixed;top:25px;left:50%;transform:translateX(-50%);z-index:8;font-size:18px;font-weight:bold;text-align:center;display:none}
+#attack{position:fixed;inset:0;z-index:30;background:#000;display:none;justify-content:center;align-items:center;text-align:center;font-size:42px;font-weight:bold}
+</style>
+</head>
+<body>
+<video id="camera" autoplay playsinline></video>
+<div id="darkness"></div>
+<div id="monster"></div>
+<div id="warning">COŚ CIĘ SŁYSZY...</div>
+<div id="hud">
+  <div id="distanceText">Potwór: 20.0 m</div>
+  <div id="barBackground"><div id="distanceBar"></div></div>
+  <div id="noiseText">Hałas: 0%</div>
+</div>
+<div id="attack">ZŁAPAŁ CIĘ</div>
+<div id="startScreen">
+  <h1>MONSTER AR</h1>
+  <p>Ta gra używa kamery i mikrofonu telefonu. Nie rób dużego hałasu...</p>
+  <button id="startButton">START</button>
+</div>
+<script>
+const camera=document.getElementById("camera"),monster=document.getElementById("monster"),
+distanceText=document.getElementById("distanceText"),distanceBar=document.getElementById("distanceBar"),
+noiseText=document.getElementById("noiseText"),startScreen=document.getElementById("startScreen"),
+startButton=document.getElementById("startButton"),warning=document.getElementById("warning"),
+attack=document.getElementById("attack"),darkness=document.getElementById("darkness");
+let distance=20,audioContext,analyser,microphone,dataArray,gameStarted=false;
+
+startButton.addEventListener("click",async()=>{
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:true});
+  camera.srcObject=stream;
+  audioContext=new(window.AudioContext||window.webkitAudioContext)();
+  microphone=audioContext.createMediaStreamSource(stream);
+  analyser=audioContext.createAnalyser();
+  analyser.fftSize=256;
+  dataArray=new Uint8Array(analyser.frequencyBinCount);
+  microphone.connect(analyser);
+  gameStarted=true;
+  startScreen.style.display="none";
+  monster.style.display="block";
+  gameLoop();
+ }catch(error){
+  alert("Nie udało się uruchomić kamery lub mikrofonu. Sprawdź uprawnienia.");
+  console.error(error);
+ }
+});
+
+function getNoise(){
+ if(!analyser)return 0;
+ analyser.getByteFrequencyData(dataArray);
+ let sum=0;
+ for(let i=0;i<dataArray.length;i++)sum+=dataArray[i];
+ return Math.min(100,(sum/dataArray.length)*1.5);
+}
+
+function gameLoop(){
+ if(!gameStarted)return;
+ const noise=getNoise();
+ noiseText.innerText="Hałas: "+Math.round(noise)+"%";
+
+ if(noise>45){
+  distance-=.045;
+  warning.style.display="block";
+ }else{
+  distance+=.012;
+  warning.style.display="none";
+ }
+
+ distance=Math.max(0,Math.min(20,distance));
+ distanceText.innerText="Potwór: "+distance.toFixed(1)+" m";
+ distanceBar.style.width=((distance/20)*100)+"%";
+
+ const size=80+(20-distance)*15;
+ monster.style.width=size+"px";
+ monster.style.height=(size*2)+"px";
+ monster.style.opacity=distance<5?".9":distance<10?".55":distance<15?".25":"0.12";
+
+ darkness.style.background="rgba(0,0,0,"+Math.max(.05,.45-distance/50)+")";
+
+ if(distance<=0){
+  attack.style.display="flex";
+  monster.style.display="none";
+  gameStarted=false;
+  return;
+ }
+ requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
